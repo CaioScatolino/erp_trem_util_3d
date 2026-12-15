@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.*
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# Build outputs
+dist/
+build/
+.next/
+out/
+
+# Uploads (keep folder structure)
+uploads/plates/*.png
+uploads/plates/*.jpg
+uploads/plates/*.jpeg
+uploads/plates/*.webp
+backend/uploads/plates/*.png
+backend/uploads/plates/*.jpg
+backend/uploads/plates/*.jpeg
+backend/uploads/plates/*.webp
+
+# Logs & OS
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db

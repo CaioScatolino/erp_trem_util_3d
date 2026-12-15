@@ -1,0 +1,46 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: trem_util_3d_backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: ${BACKEND_PORT:-3333}
+      UPLOAD_DIR: /app/uploads
+    ports:
+      - "${BACKEND_PORT:-3333}:${BACKEND_PORT:-3333}"
+    volumes:
+      - trem_util_uploads:/app/uploads
+    networks:
+      - vps_network
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3333}
+    container_name: trem_util_3d_frontend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3333}
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+    depends_on:
+      - backend
+    networks:
+      - vps_network
+
+volumes:
+  trem_util_uploads:
+
+networks:
+  vps_network:
+    external: true
+    name: ${DOCKER_EXTERNAL_NETWORK:-vps_network}
