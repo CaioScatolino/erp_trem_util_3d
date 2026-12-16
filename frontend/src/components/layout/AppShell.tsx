@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   LayoutDashboard,
   Layers,
@@ -15,7 +15,9 @@ import {
   X,
   PlusCircle,
   ClipboardCheck,
+  LogOut,
 } from 'lucide-react';
+import { clearAuthSession, getAuthToken, getStoredUser } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
 interface NavItem {
@@ -34,8 +36,63 @@ const NAV_ITEMS: NavItem[] = [
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [authReady, setAuthReady] = useState(false);
+  const [userName, setUserName] = useState<string | null>(null);
+
+  const isLoginPage = pathname === '/login';
+
+  useEffect(() => {
+    const syncAuth = () => {
+      if (isLoginPage) {
+        setAuthReady(true);
+        return;
+      }
+
+      const token = getAuthToken();
+      if (!token) {
+        setAuthReady(false);
+        router.replace('/login');
+        return;
+      }
+
+      const stored = getStoredUser();
+      setUserName(stored?.name || stored?.email || 'Administrador');
+      setAuthReady(true);
+    };
+
+    syncAuth();
+
+    const handleExpired = () => {
+      setAuthReady(false);
+      router.replace('/login');
+    };
+
+    window.addEventListener('trem-util-auth-expired', handleExpired);
+    return () => {
+      window.removeEventListener('trem-util-auth-expired', handleExpired);
+    };
+  }, [isLoginPage, pathname, router]);
+
+  function handleLogout() {
+    clearAuthSession();
+    setMobileOpen(false);
+    router.replace('/login');
+  }
+
+  if (isLoginPage) {
+    return <>{children}</>;
+  }
+
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-[#0B192C] flex items-center justify-center text-white text-sm">
+        Verificando autenticação...
+      </div>
+    );
+  }
 
   const isActive = (href: string) =>
     href === '/' ? pathname === '/' : pathname.startsWith(href);
@@ -97,7 +154,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
 
-        <div className="p-2.5 border-t border-[#152842]">
+        <div className="p-2.5 border-t border-[#152842] space-y-1">
+          {!collapsed && userName && (
+            <div className="px-3 py-1.5 text-[11px] text-slate-400 truncate">
+              Logado: <span className="text-slate-200 font-medium">{userName}</span>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={handleLogout}
+            title={collapsed ? 'Sair' : undefined}
+            className={cn(
+              'w-full flex items-center gap-2 rounded-md px-3 py-2 text-xs font-medium text-red-300 hover:bg-[#152842] hover:text-red-200 transition-colors',
+              collapsed && 'justify-center px-2'
+            )}
+          >
+            <LogOut className="h-4 w-4 shrink-0" />
+            {!collapsed && <span>Sair</span>}
+          </button>
           <button
             type="button"
             onClick={() => setCollapsed((prev) => !prev)}
@@ -184,6 +258,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 );
               })}
             </nav>
+            <div className="p-3 border-t border-[#152842]">
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="w-full flex items-center gap-3 rounded-md px-3 py-3 text-sm font-medium text-red-300 hover:bg-[#152842]"
+              >
+                <LogOut className="h-5 w-5 shrink-0" />
+                <span>Sair</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

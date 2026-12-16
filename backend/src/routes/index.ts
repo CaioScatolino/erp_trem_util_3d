@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { authenticateJWT } from '../middlewares/auth';
 import authRoutes from './auth.routes';
 import consignmentRoutes from './consignment.routes';
 import dashboardRoutes from './dashboard.routes';
@@ -10,11 +11,11 @@ import suppliesRoutes from './supplies.routes';
 const router = Router();
 
 router.use('/auth', authRoutes);
-router.use('/filaments', filamentsRoutes);
-router.use('/supplies', suppliesRoutes);
-router.use('/products', productsRoutes);
-router.use('/production', productionRoutes);
-router.use('/consignment', consignmentRoutes);
-router.use('/dashboard', dashboardRoutes);
+router.use('/filaments', authenticateJWT, filamentsRoutes);
+router.use('/supplies', authenticateJWT, suppliesRoutes);
+router.use('/products', authenticateJWT, productsRoutes);
+router.use('/production', authenticateJWT, productionRoutes);
+router.use('/consignment', authenticateJWT, consignmentRoutes);
+router.use('/dashboard', authenticateJWT, dashboardRoutes);
 
 export default router;

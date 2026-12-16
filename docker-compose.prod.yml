@@ -12,6 +12,8 @@ services:
       REDIS_URL: ${REDIS_PASSWORD:+redis://:${REDIS_PASSWORD}@redis_central:6379}
       UPLOAD_DIR: /app/uploads
       JWT_SECRET: ${JWT_SECRET}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@tremutil3d.com.br}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin123}
       WHATSAPP_API_URL: ${WHATSAPP_API_URL:-}
       WHATSAPP_API_KEY: ${WHATSAPP_API_KEY:-}
       CORS_ORIGIN: ${CORS_ORIGIN:-*}

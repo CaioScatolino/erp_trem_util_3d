@@ -15,6 +15,8 @@ const envSchema = z
     WHATSAPP_API_URL: z.string().optional(),
     WHATSAPP_API_KEY: z.string().optional(),
     CORS_ORIGIN: z.string().default('*'),
+    ADMIN_EMAIL: z.string().email().default('admin@tremutil3d.com.br'),
+    ADMIN_PASSWORD: z.string().min(4).default('admin123'),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === 'production') {
