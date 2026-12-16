@@ -8,6 +8,7 @@ import { errorHandler } from './middlewares/errorHandler';
 import apiRoutes from './routes';
 
 const app = express();
+app.set('trust proxy', 1);
 
 const uploadDir = path.resolve(env.UPLOAD_DIR);
 fs.mkdirSync(path.join(uploadDir, 'plates'), { recursive: true });
