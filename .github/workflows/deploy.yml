@@ -1,0 +1,37 @@
+name: 🚀 Deploy Contínuo (CI/CD) para VPS
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    name: Deploy na VPS Hostinger
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Conectar via SSH e Atualizar Contêineres
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          password: ${{ secrets.VPS_PASSWORD }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          timeout: 60s
+          command_timeout: 30m
+          script_stop: true
+          script: |
+            echo "🚀 [CI/CD] Iniciando atualização do ERP Trem Útil 3D na VPS..."
+            cd /root/apps/erp_trem_util_3d || cd "$HOME/apps/erp_trem_util_3d"
+
+            echo "📥 [CI/CD] Sincronizando com Git..."
+            git fetch origin main
+            git reset --hard origin/main
+
+            echo "🔨 [CI/CD] Executando script de deploy..."
+            chmod +x scripts/deploy.sh
+            ./scripts/deploy.sh
+
+            echo "✅ [CI/CD] Deploy finalizado com sucesso na VPS!"

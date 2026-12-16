@@ -1,0 +1,58 @@
+services:
+  trem_util_api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: trem_util_api
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3333
+      DATABASE_URL: mysql://root:${DB_PASSWORD}@mysql_central:3306/trem_util_3d
+      REDIS_URL: ${REDIS_PASSWORD:+redis://:${REDIS_PASSWORD}@redis_central:6379}
+      UPLOAD_DIR: /app/uploads
+      JWT_SECRET: ${JWT_SECRET}
+      WHATSAPP_API_URL: ${WHATSAPP_API_URL:-}
+      WHATSAPP_API_KEY: ${WHATSAPP_API_KEY:-}
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+      TZ: America/Sao_Paulo
+    ports:
+      - "127.0.0.1:${BACKEND_HOST_PORT:-3335}:3333"
+    volumes:
+      - trem_util_uploads:/app/uploads
+    networks:
+      - infra_network
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3333/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  trem_util_web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+    container_name: trem_util_web
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+    ports:
+      - "127.0.0.1:${FRONTEND_HOST_PORT:-3005}:3000"
+    depends_on:
+      trem_util_api:
+        condition: service_healthy
+    networks:
+      - infra_network
+
+volumes:
+  trem_util_uploads:
+
+networks:
+  infra_network:
+    name: ${DOCKER_NETWORK:-rede-compartilhada}
+    external: true
