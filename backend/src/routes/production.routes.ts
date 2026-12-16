@@ -1,15 +1,23 @@
 import { Router } from 'express';
+import {
+  createProductionBodySchema,
+  listProductionQuerySchema,
+  productionController,
+} from '../controllers/production.controller';
+import { validate } from '../middlewares/validate';
 
 const router = Router();
 
-router.get('/', (_req, res) => {
-  res.status(501).json({
-    success: false,
-    error: {
-      code: 'NOT_IMPLEMENTED',
-      message: 'Módulo de Produção planejado para a Etapa 2',
-    },
-  });
-});
+router.get(
+  '/',
+  validate({ query: listProductionQuerySchema }),
+  productionController.list.bind(productionController)
+);
+
+router.post(
+  '/',
+  validate({ body: createProductionBodySchema }),
+  productionController.create.bind(productionController)
+);
 
 export default router;

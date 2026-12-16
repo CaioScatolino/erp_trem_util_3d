@@ -30,7 +30,9 @@ export interface ParsedThreeMfResult {
   filaments: ParsedThreeMfFilament[];
   estimatedFilamentCostPerPlate: number | null;
   estimatedFilamentCostPerUnit: number | null;
-  source: 'slice_info' | 'gcode' | 'mixed';
+  isSliced: boolean;
+  warning: string | null;
+  source: 'slice_info' | 'gcode' | 'mixed' | 'project_only';
 }
 
 interface XmlMetadataNode {
@@ -274,7 +276,25 @@ export class ThreeMfParserService {
 
     const totalWeightGrams = roundTo(sliceWeight > 0 ? sliceWeight : gcodeWeight, 2);
     const printTimeSeconds = sliceTimeSeconds > 0 ? sliceTimeSeconds : gcodeTimeSeconds;
-    const material = (sliceMaterial || gcodeMaterial || 'PLA').toUpperCase();
+
+    let projectMaterial = '';
+    if (!sliceMaterial && !gcodeMaterial) {
+      const projectSettingsEntry = findEntry(/^Metadata\/project_settings\.config$/i);
+      if (projectSettingsEntry) {
+        try {
+          const settings = JSON.parse(projectSettingsEntry.getData().toString('utf-8')) as {
+            filament_type?: string[];
+          };
+          if (Array.isArray(settings.filament_type) && settings.filament_type[0]) {
+            projectMaterial = String(settings.filament_type[0]).trim();
+          }
+        } catch {
+          // Ignore invalid JSON
+        }
+      }
+    }
+
+    const material = (sliceMaterial || gcodeMaterial || projectMaterial || 'PLA').toUpperCase();
 
     if (totalWeightGrams <= 0 && printTimeSeconds <= 0 && !platePreviewUrl) {
       throw new AppError(
@@ -283,6 +303,11 @@ export class ThreeMfParserService {
         'UNPARSEABLE_3MF_METADATA'
       );
     }
+
+    const isSliced = totalWeightGrams > 0 || printTimeSeconds > 0;
+    const warning = isSliced
+      ? null
+      : 'Arquivo .3mf sem dados de fatiamento (somente projeto/preview). No Bambu Studio, use "Export plate sliced file" (.gcode.3mf) ou informe peso e tempo manualmente abaixo.';
 
     const weightPerUnitGrams = roundTo(totalWeightGrams / unitsPerPlate, 2);
     const printTimePerUnitSeconds = Math.round(printTimeSeconds / unitsPerPlate);
@@ -304,7 +329,9 @@ export class ThreeMfParserService {
         ? 'mixed'
         : hasSliceInfo
         ? 'slice_info'
-        : 'gcode';
+        : hasGcodeData
+        ? 'gcode'
+        : 'project_only';
 
     return {
       platePreviewUrl,
@@ -317,6 +344,8 @@ export class ThreeMfParserService {
       filaments: parsedFilaments,
       estimatedFilamentCostPerPlate,
       estimatedFilamentCostPerUnit,
+      isSliced,
+      warning,
       source,
     };
   }

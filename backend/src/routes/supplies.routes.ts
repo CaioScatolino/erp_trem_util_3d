@@ -1,15 +1,38 @@
 import { Router } from 'express';
+import {
+  createSupplyBodySchema,
+  suppliesController,
+  supplyIdParamSchema,
+  updateSupplyBodySchema,
+} from '../controllers/supplies.controller';
+import { validate } from '../middlewares/validate';
 
 const router = Router();
 
-router.get('/', (_req, res) => {
-  res.status(501).json({
-    success: false,
-    error: {
-      code: 'NOT_IMPLEMENTED',
-      message: 'Módulo de Insumos planejado para a Etapa 2',
-    },
-  });
-});
+router.get('/', suppliesController.list.bind(suppliesController));
+
+router.get(
+  '/:id',
+  validate({ params: supplyIdParamSchema }),
+  suppliesController.getById.bind(suppliesController)
+);
+
+router.post(
+  '/',
+  validate({ body: createSupplyBodySchema }),
+  suppliesController.create.bind(suppliesController)
+);
+
+router.patch(
+  '/:id',
+  validate({ params: supplyIdParamSchema, body: updateSupplyBodySchema }),
+  suppliesController.update.bind(suppliesController)
+);
+
+router.delete(
+  '/:id',
+  validate({ params: supplyIdParamSchema }),
+  suppliesController.remove.bind(suppliesController)
+);
 
 export default router;

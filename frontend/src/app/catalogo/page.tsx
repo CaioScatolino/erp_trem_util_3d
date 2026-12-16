@@ -7,10 +7,12 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { apiRequest, resolveAssetUrl } from '@/lib/api';
 import { formatCurrencyBRL, formatDuration, formatGrams } from '@/lib/utils';
-import { ParsedThreeMfPreview, Product } from '@/types';
+import { ParsedThreeMfPreview, Product, Supply, Filament } from '@/types';
 
 export default function CatalogoPage() {
   const [products, setProducts] = useState<Product[]>([]);
+  const [supplies, setSupplies] = useState<Supply[]>([]);
+  const [filaments, setFilaments] = useState<Filament[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -21,16 +23,27 @@ export default function CatalogoPage() {
 
   const [sku, setSku] = useState('');
   const [name, setName] = useState('');
-  const [suggestedPrice, setSuggestedPrice] = useState('29.90');
-  const [laborAndEnergyCost, setLaborAndEnergyCost] = useState('2.50');
+  const [weightPerUnitGrams, setWeightPerUnitGrams] = useState('0');
+  const [printTimeMinutes, setPrintTimeMinutes] = useState('0');
+  const [markup, setMarkup] = useState('2.5');
+  const [suggestedPrice, setSuggestedPrice] = useState('');
+  const [priceManuallyEdited, setPriceManuallyEdited] = useState(false);
+  const [laborAndEnergyCost, setLaborAndEnergyCost] = useState('');
+  const [selectedSupplies, setSelectedSupplies] = useState<Record<number, number>>({});
   const [saving, setSaving] = useState(false);
 
-  const loadProducts = useCallback(async () => {
+  const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const data = await apiRequest<Product[]>('/api/products');
-      setProducts(data);
+      const [pData, sData, fData] = await Promise.all([
+        apiRequest<Product[]>('/api/products'),
+        apiRequest<Supply[]>('/api/supplies'),
+        apiRequest<Filament[]>('/api/filaments?status=ACTIVE'),
+      ]);
+      setProducts(pData);
+      setSupplies(sData);
+      setFilaments(fData);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -39,8 +52,42 @@ export default function CatalogoPage() {
   }, []);
 
   useEffect(() => {
-    void loadProducts();
-  }, [loadProducts]);
+    void loadData();
+  }, [loadData]);
+
+  const getCostPerGram = useCallback(
+    (material?: string): number | null => {
+      const mat = (material || 'PLA').toUpperCase();
+      const matching = filaments.filter((f) => f.material.toUpperCase() === mat);
+      if (matching.length === 0) return null;
+      return matching.reduce((sum, f) => sum + Number(f.costPerGram), 0) / matching.length;
+    },
+    [filaments]
+  );
+
+  const activeCostPerGram = getCostPerGram(parsed?.material);
+  const hasRegisteredFilament = activeCostPerGram !== null;
+  const estimatedFilamentCost =
+    activeCostPerGram !== null ? Number(weightPerUnitGrams || 0) * activeCostPerGram : 0;
+  const estimatedSuppliesCost = Object.entries(selectedSupplies).reduce(
+    (sum, [supplyId, qty]) => {
+      const sup = supplies.find((s) => s.id === Number(supplyId));
+      return sum + (sup ? Number(sup.unitCost) * qty : 0);
+    },
+    0
+  );
+  const estimatedUnitCost =
+    estimatedFilamentCost + estimatedSuppliesCost + Number(laborAndEnergyCost || 0);
+
+  useEffect(() => {
+    if (!parsed || priceManuallyEdited) return;
+    if (!hasRegisteredFilament) {
+      setSuggestedPrice('');
+      return;
+    }
+    const nextPrice = estimatedUnitCost * Number(markup || 2.5);
+    setSuggestedPrice(nextPrice.toFixed(2));
+  }, [parsed, hasRegisteredFilament, estimatedUnitCost, markup, priceManuallyEdited]);
 
   async function handleParseFile() {
     if (!selectedFile) return;
@@ -50,17 +97,36 @@ export default function CatalogoPage() {
       const formData = new FormData();
       formData.append('file', selectedFile);
       formData.append('unitsPerPlate', unitsPerPlate || '1');
+      const costPerGram = getCostPerGram();
+      if (costPerGram !== null) {
+        formData.append('filamentCostPerGram', String(costPerGram));
+      }
 
       const data = await apiRequest<ParsedThreeMfPreview>('/api/products/parse-3mf', {
         method: 'POST',
         body: formData,
       });
       setParsed(data);
+      setWeightPerUnitGrams(String(data.weightPerUnitGrams));
+      setPrintTimeMinutes(String(Math.round(data.printTimePerUnitSeconds / 60)));
+      setPriceManuallyEdited(false);
     } catch (err) {
       setError((err as Error).message);
     } finally {
       setParsing(false);
     }
+  }
+
+  function toggleSupply(supplyId: number, checked: boolean) {
+    setSelectedSupplies((prev) => {
+      const next = { ...prev };
+      if (checked) {
+        next[supplyId] = next[supplyId] ?? 1;
+      } else {
+        delete next[supplyId];
+      }
+      return next;
+    });
   }
 
   async function handleSaveProduct(e: React.FormEvent) {
@@ -73,25 +139,34 @@ export default function CatalogoPage() {
     setSaving(true);
     setError(null);
     try {
+      const linkedSupplies = Object.entries(selectedSupplies)
+        .filter(([, qty]) => qty > 0)
+        .map(([supplyId, quantityPerUnit]) => ({
+          supplyId: Number(supplyId),
+          quantityPerUnit,
+        }));
+
       await apiRequest<Product>('/api/products', {
         method: 'POST',
         body: JSON.stringify({
           sku,
           name,
           defaultMaterial: parsed.material,
-          weightPerUnitGrams: parsed.weightPerUnitGrams,
-          printTimeSeconds: parsed.printTimePerUnitSeconds,
+          weightPerUnitGrams: Number(weightPerUnitGrams || 0),
+          printTimeSeconds: Math.round(Number(printTimeMinutes || 0) * 60),
           unitsPerPlate: parsed.unitsPerPlate,
           platePreviewUrl: parsed.platePreviewUrl,
-          laborAndEnergyCost: Number(laborAndEnergyCost),
+          laborAndEnergyCost: Number(laborAndEnergyCost || 0),
           suggestedPrice: Number(suggestedPrice),
+          supplies: linkedSupplies,
         }),
       });
       setSku('');
       setName('');
       setSelectedFile(null);
       setParsed(null);
-      await loadProducts();
+      setSelectedSupplies({});
+      await loadData();
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -106,7 +181,7 @@ export default function CatalogoPage() {
           Catálogo Técnico (.gcode.3mf)
         </h1>
         <p className="text-sm text-[#475569]">
-          Importação de arquivos fatiados do Bambu Studio com cálculo automático de peso e tempo unitário.
+          Importação de arquivos fatiados do Bambu Studio com cálculo automático de peso, tempo e ficha de insumos.
         </p>
       </div>
 
@@ -167,6 +242,12 @@ export default function CatalogoPage() {
               onSubmit={handleSaveProduct}
               className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-4"
             >
+              {parsed.warning && (
+                <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                  {parsed.warning}
+                </div>
+              )}
+
               <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
                 <div className="md:col-span-3">
                   {resolveAssetUrl(parsed.platePreviewUrl) ? (
@@ -188,16 +269,29 @@ export default function CatalogoPage() {
                     <p className="mt-1 font-semibold text-sm">{parsed.material}</p>
                   </div>
                   <div className="rounded-md border border-[#E2E8F0] bg-white p-3">
-                    <span className="text-[11px] uppercase text-[#475569]">Peso / Peça</span>
-                    <p className="mt-1 font-semibold text-sm tabular-nums">
-                      {formatGrams(parsed.weightPerUnitGrams)}
-                    </p>
+                    <label className="block text-[11px] uppercase text-[#475569]">
+                      Peso / Peça (g)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={weightPerUnitGrams}
+                      onChange={(e) => setWeightPerUnitGrams(e.target.value)}
+                      className="mt-1 w-full h-8 rounded border border-[#E2E8F0] px-2 text-sm font-semibold tabular-nums"
+                    />
                   </div>
                   <div className="rounded-md border border-[#E2E8F0] bg-white p-3">
-                    <span className="text-[11px] uppercase text-[#475569]">Tempo / Peça</span>
-                    <p className="mt-1 font-semibold text-sm tabular-nums">
-                      {formatDuration(parsed.printTimePerUnitSeconds)}
-                    </p>
+                    <label className="block text-[11px] uppercase text-[#475569]">
+                      Tempo / Peça (min)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={printTimeMinutes}
+                      onChange={(e) => setPrintTimeMinutes(e.target.value)}
+                      className="mt-1 w-full h-8 rounded border border-[#E2E8F0] px-2 text-sm font-semibold tabular-nums"
+                    />
                   </div>
                   <div className="rounded-md border border-[#E2E8F0] bg-white p-3">
                     <span className="text-[11px] uppercase text-[#475569]">Fonte</span>
@@ -206,7 +300,7 @@ export default function CatalogoPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
                 <div>
                   <label className="block text-xs font-medium text-[#475569] mb-1">
                     SKU
@@ -229,7 +323,7 @@ export default function CatalogoPage() {
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="Suporte Articulado de Celular"
+                    placeholder="Bola de Natal Trem 3D"
                     className="w-full h-10 rounded-md border border-[#E2E8F0] bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#FF6B00]"
                   />
                 </div>
@@ -243,6 +337,23 @@ export default function CatalogoPage() {
                     min="0"
                     value={laborAndEnergyCost}
                     onChange={(e) => setLaborAndEnergyCost(e.target.value)}
+                    placeholder="0.00"
+                    className="w-full h-10 rounded-md border border-[#E2E8F0] bg-white px-3 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#FF6B00]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#475569] mb-1">
+                    Markup (x)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="1"
+                    value={markup}
+                    onChange={(e) => {
+                      setMarkup(e.target.value);
+                      setPriceManuallyEdited(false);
+                    }}
                     className="w-full h-10 rounded-md border border-[#E2E8F0] bg-white px-3 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#FF6B00]"
                   />
                 </div>
@@ -256,11 +367,84 @@ export default function CatalogoPage() {
                     min="0"
                     required
                     value={suggestedPrice}
-                    onChange={(e) => setSuggestedPrice(e.target.value)}
-                    className="w-full h-10 rounded-md border border-[#E2E8F0] bg-white px-3 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#FF6B00]"
+                    onChange={(e) => {
+                      setSuggestedPrice(e.target.value);
+                      setPriceManuallyEdited(true);
+                    }}
+                    className="w-full h-10 rounded-md border border-[#E2E8F0] bg-white px-3 text-sm font-semibold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#FF6B00]"
                   />
                 </div>
               </div>
+
+              {!hasRegisteredFilament ? (
+                <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-700 font-medium">
+                  Material <strong>{parsed.material}</strong> não cadastrado! Cadastre um carretel ativo de{' '}
+                  <strong>{parsed.material}</strong> em <strong>Filamentos &amp; Insumos</strong> para calcular o custo real e o preço sugerido (ou informe o preço manualmente).
+                </div>
+              ) : (
+                <div className="rounded-md border border-[#E2E8F0] bg-white px-3 py-2 text-xs text-[#475569] flex flex-wrap items-center gap-x-4 gap-y-1 tabular-nums">
+                  <span>
+                    Filamento {parsed.material} ({formatCurrencyBRL(activeCostPerGram)}/g):{' '}
+                    <strong className="text-[#0F172A]">{formatCurrencyBRL(estimatedFilamentCost)}</strong>
+                  </span>
+                  <span>
+                    Insumos:{' '}
+                    <strong className="text-[#0F172A]">{formatCurrencyBRL(estimatedSuppliesCost)}</strong>
+                  </span>
+                  <span>
+                    Energia/Mão Obra:{' '}
+                    <strong className="text-[#0F172A]">{formatCurrencyBRL(Number(laborAndEnergyCost || 0))}</strong>
+                  </span>
+                  <span>
+                    Custo Unitário Est.:{' '}
+                    <strong className="text-[#FF6B00]">{formatCurrencyBRL(estimatedUnitCost)}</strong>
+                  </span>
+                </div>
+              )}
+
+              {supplies.length > 0 && (
+                <div className="space-y-2">
+                  <span className="block text-xs font-medium text-[#475569]">
+                    Insumos vinculados por unidade (opcional):
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                    {supplies.map((s) => {
+                      const checked = selectedSupplies[s.id] !== undefined;
+                      return (
+                        <div
+                          key={s.id}
+                          className="flex items-center justify-between gap-2 rounded-md border border-[#E2E8F0] bg-white px-3 py-2 text-xs"
+                        >
+                          <label className="flex items-center gap-2 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) => toggleSupply(s.id, e.target.checked)}
+                              className="rounded border-[#E2E8F0]"
+                            />
+                            <span className="font-medium text-[#0F172A]">{s.name}</span>
+                          </label>
+                          {checked && (
+                            <input
+                              type="number"
+                              step="0.5"
+                              min="0.1"
+                              value={selectedSupplies[s.id]}
+                              onChange={(e) =>
+                                setSelectedSupplies((prev) => ({
+                                  ...prev,
+                                  [s.id]: Number(e.target.value),
+                                }))
+                              }
+                              className="w-16 h-7 rounded border border-[#E2E8F0] px-2 text-right tabular-nums"
+                            />
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               <div className="flex justify-end">
                 <Button type="submit" disabled={saving}>
@@ -314,6 +498,11 @@ export default function CatalogoPage() {
                     <h3 className="mt-1 font-semibold text-[#0F172A] line-clamp-2">
                       {product.name}
                     </h3>
+                    {product.supplies.length > 0 && (
+                      <p className="mt-1 text-[11px] text-[#475569]">
+                        Insumos: {product.supplies.map((s) => `${s.quantityPerUnit}x ${s.name}`).join(', ')}
+                      </p>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#E2E8F0] text-xs">

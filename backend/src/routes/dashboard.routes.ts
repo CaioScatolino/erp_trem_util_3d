@@ -1,15 +1,8 @@
 import { Router } from 'express';
+import { dashboardController } from '../controllers/dashboard.controller';
 
 const router = Router();
 
-router.get('/', (_req, res) => {
-  res.status(501).json({
-    success: false,
-    error: {
-      code: 'NOT_IMPLEMENTED',
-      message: 'Módulo de Dashboard planejado para a Etapa 2',
-    },
-  });
-});
+router.get('/', dashboardController.getSummary.bind(dashboardController));
 
 export default router;
