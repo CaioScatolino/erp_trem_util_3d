@@ -6,4 +6,5 @@ export * from './productionOrders';
 export * from './partnerStores';
 export * from './consignmentInventories';
 export * from './consignmentSettlements';
+export * from './trends';
 export * from './relations';

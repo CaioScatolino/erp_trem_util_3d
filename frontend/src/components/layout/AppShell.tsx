@@ -16,6 +16,7 @@ import {
   PlusCircle,
   ClipboardCheck,
   LogOut,
+  TrendingUp,
 } from 'lucide-react';
 import { clearAuthSession, getAuthToken, getStoredUser } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -32,6 +33,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Catálogo (.3mf)', href: '/catalogo', icon: Box },
   { label: 'Produção', href: '/producao', icon: Factory },
   { label: 'Consignação (Lojas)', href: '/consignacao', icon: Store },
+  { label: 'Tendências 3D', href: '/tendencias', icon: TrendingUp },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {

@@ -7,6 +7,12 @@ import { productionOrders } from './productionOrders';
 import { partnerStores } from './partnerStores';
 import { consignmentInventories } from './consignmentInventories';
 import { consignmentSettlements } from './consignmentSettlements';
+import {
+  trendKeywords,
+  trendMarketSnapshots,
+  watchedProducts,
+  watchedProductSnapshots,
+} from './trends';
 
 export const filamentsRelations = relations(filaments, ({ many }) => ({
   productionOrders: many(productionOrders),
@@ -64,5 +70,27 @@ export const consignmentSettlementsRelations = relations(consignmentSettlements,
   store: one(partnerStores, {
     fields: [consignmentSettlements.storeId],
     references: [partnerStores.id],
+  }),
+}));
+
+export const trendKeywordsRelations = relations(trendKeywords, ({ many }) => ({
+  snapshots: many(trendMarketSnapshots),
+}));
+
+export const trendMarketSnapshotsRelations = relations(trendMarketSnapshots, ({ one }) => ({
+  keyword: one(trendKeywords, {
+    fields: [trendMarketSnapshots.keywordId],
+    references: [trendKeywords.id],
+  }),
+}));
+
+export const watchedProductsRelations = relations(watchedProducts, ({ many }) => ({
+  snapshots: many(watchedProductSnapshots),
+}));
+
+export const watchedProductSnapshotsRelations = relations(watchedProductSnapshots, ({ one }) => ({
+  watchedProduct: one(watchedProducts, {
+    fields: [watchedProductSnapshots.watchedProductId],
+    references: [watchedProducts.id],
   }),
 }));

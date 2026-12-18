@@ -2,6 +2,7 @@ import app from './app';
 import { pool } from './config/database';
 import { env } from './config/env';
 import { getRedisClient } from './config/redis';
+import { startTrendsCronJob, stopTrendsCronJob } from './jobs/trendsCollector.job';
 
 async function bootstrap() {
   const redis = getRedisClient();
@@ -16,10 +17,12 @@ async function bootstrap() {
 
   const server = app.listen(env.PORT, () => {
     console.log(`[Trem Útil 3D API] Running on port ${env.PORT} (${env.NODE_ENV})`);
+    startTrendsCronJob();
   });
 
   const shutdown = async (signal: string) => {
     console.log(`[Shutdown] Received ${signal}`);
+    stopTrendsCronJob();
     server.close(async () => {
       await pool.end();
       if (redis) {

@@ -17,6 +17,14 @@ const envSchema = z
     CORS_ORIGIN: z.string().default('*'),
     ADMIN_EMAIL: z.string().email().default('admin@tremutil3d.com.br'),
     ADMIN_PASSWORD: z.string().min(4).default('admin123'),
+    SHOPEE_APP_ID: z.string().optional(),
+    SHOPEE_SECRET: z.string().optional(),
+    TRENDS_CRON_ENABLED: z
+      .string()
+      .optional()
+      .default('true')
+      .transform((v) => v.toLowerCase() !== 'false'),
+    TRENDS_CRON_SCHEDULE: z.string().default('0 6 * * *'),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === 'production') {

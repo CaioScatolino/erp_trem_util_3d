@@ -181,3 +181,5 @@ export interface DashboardSummaryResponse {
   }>;
   cached: boolean;
 }
+
+export * from './trends';

@@ -1,0 +1,1 @@
+ALTER TABLE `trend_market_snapshots` ADD `leader_image_url` varchar(700);

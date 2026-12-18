@@ -10,6 +10,7 @@ import {
   SettlementItem,
 } from '../db/schema';
 import { AppError } from '../utils/appError';
+import { parseJsonArray } from '../utils/json';
 import { whatsappService } from './whatsapp.service';
 
 export interface CreateStoreInput {
@@ -165,7 +166,11 @@ export class ConsignmentService {
       .orderBy(desc(consignmentSettlements.createdAt), desc(consignmentSettlements.id))
       .limit(100);
 
-    return rows;
+    return rows.map((row) => ({
+      ...row,
+      itemsSoldJson: parseJsonArray<SettlementItem>(row.itemsSoldJson),
+      itemsRestockedJson: parseJsonArray<SettlementItem>(row.itemsRestockedJson),
+    }));
   }
 
   public async createSettlement(input: CreateSettlementInput): Promise<SettlementWithStore> {
